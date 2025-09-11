@@ -13,8 +13,7 @@ import { getComponentById } from '../services/componentService';
 
 // New UI Components
 import Toolbar from '../components/design/toolbar/Toolbar';
-import PropertiesPanel from '../components/design/properties/PropertiesPanel';
-import LayerManager from '../components/design/layers/LayerManager';
+import RightPanel from '../components/design/RightPanel';
 import SaveDesignDialog from '../components/design/SaveDesignDialog';
 import type { Design as DesignType, Layer as LayerType, CanvasObject } from '../types';
 
@@ -572,8 +571,8 @@ function Design() {
                     </Layer>
                 </Stage>
             </Grid>
-            <Grid item xs={2} sx={{ borderLeft: 1, borderColor: 'divider'}}>
-                <PropertiesPanel
+            <Grid item xs={2} sx={{ borderLeft: 1, borderColor: 'divider', height: 'calc(100vh - 64px)', overflowY: 'auto'}}>
+                <RightPanel
                     selectedLayers={selectedLayers}
                     onUpdateLayer={handleUpdateLayer} 
                     onColorChange={setBrushColor}
@@ -591,8 +590,6 @@ function Design() {
                     onStitchColorChange={setStitchColor}
                     stitchWidth={stitchWidth}
                     onStitchWidthChange={setStitchWidth}
-                />
-                <LayerManager
                     layers={currentLayers}
                     onAddLayer={handleAddLayer}
                     onDeleteLayer={handleDeleteLayer}

@@ -160,22 +160,9 @@ function PropertiesPanel({
     )
 
     return (
-        <Paper 
-            elevation={3} 
-            sx={{ 
-                position: 'fixed', 
-                right: 20, 
-                top: '50%',
-                transform: 'translateY(-50%)',
-                padding: 2, 
-                zIndex: 1300,
-                width: 280,
-                maxHeight: 'calc(100vh - 84px)',
-                overflowY: 'auto',
-            }}
-        >
+        <Box>
            {selectedObject ? renderSelectedObjectProperties() : renderToolProperties()}
-        </Paper>
+        </Box>
     );
 }
 

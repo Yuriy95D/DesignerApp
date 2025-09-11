@@ -1,4 +1,4 @@
-import { Box, Paper, Typography, Button, IconButton } from '@mui/material';
+import { Box, Typography, Button } from '@mui/material';
 import { Add as AddIcon } from '@mui/icons-material';
 import LayerItem from './LayerItem';
 import type { Layer } from '../../../types';
@@ -14,17 +14,7 @@ interface LayerManagerProps {
 
 const LayerManager = ({ layers = [], onAddLayer, onDeleteLayer, onToggleLayerVisibility, onMoveLayerUp, onMoveLayerDown }: LayerManagerProps) => {
   return (
-    <Paper 
-        elevation={3} 
-        sx={{ 
-            p: 2, 
-            width: 300,
-            position: 'absolute',
-            bottom: (theme) => theme.spacing(2),
-            right: (theme) => theme.spacing(2),
-            zIndex: 1200
-        }}
-    >
+    <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
         <Typography variant="h6">Layers</Typography>
         <Button startIcon={<AddIcon />} onClick={onAddLayer} variant="contained" size="small">
@@ -44,7 +34,7 @@ const LayerManager = ({ layers = [], onAddLayer, onDeleteLayer, onToggleLayerVis
             isLast={index === layers.length - 1}
         />
       ))}
-    </Paper>
+    </Box>
   );
 };
 

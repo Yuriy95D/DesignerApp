@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { Box, CssBaseline, AppBar, Toolbar as MuiToolbar, Typography, Button, Menu, MenuItem } from '@mui/material';
+import { Box, CssBaseline, AppBar, Toolbar as MuiToolbar, Typography, Button, Menu, MenuItem, Grid } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { Stage, Layer, Rect, Line, Transformer, Circle, Arrow, Text, Image } from 'react-konva';
 import Konva from 'konva';
@@ -17,9 +17,9 @@ import PropertiesPanel from '../components/design/properties/PropertiesPanel';
 import LayerManager from '../components/design/layers/LayerManager';
 import type { Design as DesignType, Layer as LayerType, CanvasObject } from '../types';
 
-const BackgroundImage = ({ imageUrl }) => {
+const BackgroundImage = ({ imageUrl, width, height }) => {
     const [image] = useImage(imageUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=2070&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D');
-    return <Image image={image} x={0} y={0} width={window.innerWidth} height={window.innerHeight - 64} />;
+    return <Image image={image} x={0} y={0} width={width} height={height} />;
 };
 
 const Shape = ({ shape, ...props }) => {
@@ -49,8 +49,6 @@ const Stitch = ({ points, stroke, strokeWidth, style }) => {
     if (style === 'double') {
         dash = [10, 5];
     } else if (style === 'zigzag') {
-        // For simplicity, we'll use a dash for zig-zag for now.
-        // A true zig-zag would require a custom shape or line drawing logic.
         dash = [5, 5];
     }
 
@@ -68,6 +66,7 @@ function Design() {
   const { id } = useParams();
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
+  const canvasContainerRef = useRef<HTMLDivElement>(null);
   const { enqueueSnackbar } = useSnackbar();
   const { designs, saveDesign, updateDesign } = useDesigns();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -87,12 +86,15 @@ function Design() {
   const [stitchColor, setStitchColor] = useState('#000000');
   const [stitchWidth, setStitchWidth] = useState(2);
 
+  // Canvas dimensions
+  const [canvasWidth, setCanvasWidth] = useState(window.innerWidth);
+  const [canvasHeight, setCanvasHeight] = useState(window.innerHeight);
+
   // History for undo/redo
   const [history, setHistory] = useState<any[]>([]);
   const [historyStep, setHistoryStep] = useState(0);
 
   useEffect(() => {
-    // Initialize history with the initial state
     setHistory([[]]);
   }, [])
   
@@ -101,6 +103,20 @@ function Design() {
   useEffect(() => {
     enqueueSnackbar('Welcome to the design tool! Unleash your creativity.', { variant: 'success' });
   }, [enqueueSnackbar]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (canvasContainerRef.current) {
+        setCanvasWidth(canvasContainerRef.current.offsetWidth);
+        setCanvasHeight(canvasContainerRef.current.offsetHeight);
+      }
+    };
+
+    window.addEventListener('resize', handleResize);
+    handleResize(); // Initial size
+
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Change cursor based on active tool
   useEffect(() => {
@@ -380,7 +396,6 @@ function Design() {
   };
   
   const handleAddLayer = () => {
-    // For simplicity, we'll add a new rectangle layer.
     const newLayer: LayerType = {
         id: uuidv4(),
         name: `Rectangle Layer`,
@@ -452,7 +467,7 @@ function Design() {
   const currentLayers = history[historyStep] || [];
 
   return (
-    <Box sx={{ display: 'flex', height: '100vh' }}>
+    <Box sx={{ display: 'flex', height: '100vh', flexDirection: 'column' }}>
       <CssBaseline />
       <AppBar position="fixed" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
         <MuiToolbar>
@@ -485,98 +500,100 @@ function Design() {
         </MuiToolbar>
       </AppBar>
       
-      {/* Main Content */}
-      <Box component="main" sx={{ flexGrow: 1, position: 'relative', mt: '64px' }}>
-        <Toolbar 
-          activeTool={activeTool} 
-          onToolChange={handleToolChange} 
-          onUndo={handleUndo}
-          onRedo={handleRedo}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onShapeSelect={handleShapeSelect}
-          onComponentSelect={handleComponentSelect}
-        />
+      <Box sx={{ flexGrow: 1, mt: '64px', display: 'flex' }}>
+        <Grid container sx={{ flexGrow: 1}}>
+            <Grid item xs={2} sx={{ borderRight: 1, borderColor: 'divider'}}>
+                <Toolbar 
+                    activeTool={activeTool} 
+                    onToolChange={handleToolChange} 
+                    onUndo={handleUndo}
+                    onRedo={handleRedo}
+                    canUndo={canUndo}
+                    canRedo={canRedo}
+                    onShapeSelect={handleShapeSelect}
+                    onComponentSelect={handleComponentSelect}
+                />
+            </Grid>
+            <Grid item xs={8} ref={canvasContainerRef} sx={{ height: 'calc(100vh - 64px)'}}>
+                <Stage 
+                    width={canvasWidth}
+                    height={canvasHeight}
+                    onMouseDown={handleMouseDown}
+                    onMousemove={handleMouseMove}
+                    onMouseup={handleMouseUp}
+                    ref={stageRef}
+                >
+                    <Layer>
+                        <BackgroundImage imageUrl={backgroundImage} width={canvasWidth} height={canvasHeight} />
 
-        {/* The New Konva Canvas */}
-        <Box sx={{ width: '100%', height: '100%', backgroundColor: 'grey.200' }}>
-            <Stage 
-                width={window.innerWidth} 
-                height={window.innerHeight - 64}
-                onMouseDown={handleMouseDown}
-                onMousemove={handleMouseMove}
-                onMouseup={handleMouseUp}
-                ref={stageRef}
-            >
-                <Layer>
-                    <BackgroundImage imageUrl={backgroundImage} />
-
-                    {currentLayers.map(layer => (
-                        layer.visible && layer.objects.map(object => {
-                            if (object.type === 'shape') {
-                                return <Shape key={object.id} id={layer.id} shape={object} {...object} draggable />;
-                            } else if (object.type === 'text') {
-                                return <Text key={object.id} id={layer.id} {...object} draggable onDblClick={(e) => handleTextDblClick(e, layer.id)} />;
-                            } else if (object.type === 'image') {
-                                const [img] = useImage(object.src);
-                                return <Image key={object.id} id={layer.id} image={img} {...object} draggable />;
-                            } else if (object.type === 'stitch') {
-                                return <Stitch key={object.id} id={layer.id} {...object} />;
-                            } else if (object.type === 'component') {
-                                return <Component key={object.id} id={layer.id} component={object} {...object} draggable />;
-                            } else if (object.type === 'line') {
-                                return (
-                                    <Line
-                                        key={object.id}
-                                        id={layer.id}
-                                        points={object.points}
-                                        stroke={object.color}
-                                        strokeWidth={object.size || (object.tool === 'brush' ? 10 : object.tool === 'pen' ? 2 : 20)}
-                                        opacity={object.opacity}
-                                        tension={0.5}
-                                        lineCap="round"
-                                        globalCompositeOperation={
-                                            object.tool === 'eraser' ? 'destination-out' : 'source-over'
-                                        }
-                                        draggable
-                                    />
-                                );
-                            }
-                            return null;
-                        })
-                    ))}
-                    <Transformer ref={transformerRef} />
-                </Layer>
-            </Stage>
-        </Box>
-
-        <PropertiesPanel
-          selectedLayers={selectedLayers}
-          onUpdateLayer={handleUpdateLayer} 
-          onColorChange={setBrushColor}
-          brushColor={brushColor} 
-          brushSize={brushSize} 
-          onBrushSizeChange={setBrushSize} 
-          opacity={opacity} 
-          onOpacityChange={setOpacity} 
-          onTextureChange={handleTextureChange}
-          activeTexture={activeTexture}
-          activeTool={activeTool}
-          stitchStyle={stitchStyle}
-          onStitchStyleChange={setStitchStyle}
-          stitchColor={stitchColor}
-          onStitchColorChange={setStitchColor}
-          stitchWidth={stitchWidth}
-          onStitchWidthChange={setStitchWidth}
-        />
-        <LayerManager
-          layers={currentLayers}
-          onAddLayer={handleAddLayer}
-          onDeleteLayer={handleDeleteLayer}
-          onToggleLayerVisibility={handleToggleLayerVisibility}
-          onMoveLayerUp={handleMoveLayerUp}
-          onMoveLayerDown={handleMoveLayerDown}
-        />
+                        {currentLayers.map(layer => (
+                            layer.visible && layer.objects.map(object => {
+                                if (object.type === 'shape') {
+                                    return <Shape key={object.id} id={layer.id} shape={object} {...object} draggable />;
+                                } else if (object.type === 'text') {
+                                    return <Text key={object.id} id={layer.id} {...object} draggable onDblClick={(e) => handleTextDblClick(e, layer.id)} />;
+                                } else if (object.type === 'image') {
+                                    const [img] = useImage(object.src);
+                                    return <Image key={object.id} id={layer.id} image={img} {...object} draggable />;
+                                } else if (object.type === 'stitch') {
+                                    return <Stitch key={object.id} id={layer.id} {...object} />;
+                                } else if (object.type === 'component') {
+                                    return <Component key={object.id} id={layer.id} component={object} {...object} draggable />;
+                                } else if (object.type === 'line') {
+                                    return (
+                                        <Line
+                                            key={object.id}
+                                            id={layer.id}
+                                            points={object.points}
+                                            stroke={object.color}
+                                            strokeWidth={object.size || (object.tool === 'brush' ? 10 : object.tool === 'pen' ? 2 : 20)}
+                                            opacity={object.opacity}
+                                            tension={0.5}
+                                            lineCap="round"
+                                            globalCompositeOperation={
+                                                object.tool === 'eraser' ? 'destination-out' : 'source-over'
+                                            }
+                                            draggable
+                                        />
+                                    );
+                                }
+                                return null;
+                            })
+                        ))}
+                        <Transformer ref={transformerRef} />
+                    </Layer>
+                </Stage>
+            </Grid>
+            <Grid item xs={2} sx={{ borderLeft: 1, borderColor: 'divider'}}>
+                <PropertiesPanel
+                    selectedLayers={selectedLayers}
+                    onUpdateLayer={handleUpdateLayer} 
+                    onColorChange={setBrushColor}
+                    brushColor={brushColor} 
+                    brushSize={brushSize} 
+                    onBrushSizeChange={setBrushSize} 
+                    opacity={opacity} 
+                    onOpacityChange={setOpacity} 
+                    onTextureChange={handleTextureChange}
+                    activeTexture={activeTexture}
+                    activeTool={activeTool}
+                    stitchStyle={stitchStyle}
+                    onStitchStyleChange={setStitchStyle}
+                    stitchColor={stitchColor}
+                    onStitchColorChange={setStitchColor}
+                    stitchWidth={stitchWidth}
+                    onStitchWidthChange={setStitchWidth}
+                />
+                <LayerManager
+                    layers={currentLayers}
+                    onAddLayer={handleAddLayer}
+                    onDeleteLayer={handleDeleteLayer}
+                    onToggleLayerVisibility={handleToggleLayerVisibility}
+                    onMoveLayerUp={handleMoveLayerUp}
+                    onMoveLayerDown={handleMoveLayerDown}
+                />
+            </Grid>
+        </Grid>
       </Box>
     </Box>
   );

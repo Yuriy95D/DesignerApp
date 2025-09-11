@@ -6,7 +6,7 @@ import {
     ArrowUpward as ArrowUpwardIcon,
     ArrowDownward as ArrowDownwardIcon
 } from '@mui/icons-material';
-import type { Layer } from '../../../types';
+import type { Layer } from '../../types';
 
 interface LayerItemProps {
     layer: Layer;

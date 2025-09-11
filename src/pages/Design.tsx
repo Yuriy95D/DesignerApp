@@ -15,6 +15,7 @@ import { getComponentById } from '../services/componentService';
 import Toolbar from '../components/design/toolbar/Toolbar';
 import PropertiesPanel from '../components/design/properties/PropertiesPanel';
 import LayerManager from '../components/design/layers/LayerManager';
+import SaveDesignDialog from '../components/design/SaveDesignDialog';
 import type { Design as DesignType, Layer as LayerType, CanvasObject } from '../types';
 
 const BackgroundImage = ({ imageUrl, width, height }) => {
@@ -89,6 +90,9 @@ function Design() {
   // Canvas dimensions
   const [canvasWidth, setCanvasWidth] = useState(window.innerWidth);
   const [canvasHeight, setCanvasHeight] = useState(window.innerHeight);
+
+  // Dialog state
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
 
   // History for undo/redo
   const [history, setHistory] = useState<any[]>([]);
@@ -319,10 +323,8 @@ function Design() {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (designName: string) => {
     if (!stageRef.current) return;
-    const designName = prompt('Enter a name for your design:');
-    if (!designName) return;
 
     const designData = {
         name: designName,
@@ -476,7 +478,7 @@ function Design() {
             </Typography>
             <Box sx={{ flexGrow: 1 }} />
             <Button color="inherit" component={Link} to="/">Home</Button>
-            <Button color="inherit" onClick={handleSave}>Save</Button>
+            <Button color="inherit" onClick={() => setSaveDialogOpen(true)}>Save</Button>
             <Button color="inherit" onClick={handleDesignsClick}>Designs</Button>
             <Button component="label" color="inherit">
                 Upload
@@ -499,6 +501,12 @@ function Design() {
             </Menu>
         </MuiToolbar>
       </AppBar>
+
+      <SaveDesignDialog
+        open={saveDialogOpen}
+        onClose={() => setSaveDialogOpen(false)}
+        onSave={handleSave}
+      />
       
       <Box sx={{ flexGrow: 1, mt: '64px', display: 'flex' }}>
         <Grid container sx={{ flexGrow: 1}}>

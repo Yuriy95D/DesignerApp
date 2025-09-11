@@ -5,26 +5,19 @@ import {
   Navigate
 } from "react-router-dom";
 
-import Home from "./pages/Home";
 import Profile from "./pages/Profile";
 import Design from "./pages/Design";
-import { ThemeProvider } from '@mui/material/styles';
-import CssBaseline from '@mui/material/CssBaseline';
-import theme from "./theme";
 
 function App() {
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
       <Router>
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Navigate to="/design/new" />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/design/:id" element={<Design />} />
-          <Route path="*" element={<Navigate to="/" />} />
+          <Route path="*" element={<Navigate to="/design/new" />} />
         </Routes>
       </Router>
-    </ThemeProvider>
   );
 }
 

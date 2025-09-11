@@ -1,660 +1,582 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { Box, Drawer, List, ListItem, ListItemButton, ListItemText, Toolbar, CssBaseline, AppBar, Typography, Button, Slider, Popover, IconButton, Avatar, AvatarGroup, Divider, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
+import { Box, CssBaseline, AppBar, Toolbar as MuiToolbar, Typography, Button, Menu, MenuItem } from '@mui/material';
 import { Link } from 'react-router-dom';
-import AddIcon from '@mui/icons-material/Add';
-import DeleteIcon from '@mui/icons-material/Delete';
-import UndoIcon from '@mui/icons-material/Undo';
-import RedoIcon from '@mui/icons-material/Redo';
-import TextField from '@mui/material/TextField';
-import ZoomInIcon from '@mui/icons-material/ZoomIn';
-import ZoomOutIcon from '@mui/icons-material/ZoomOut';
-import PanToolIcon from '@mui/icons-material/PanTool';
+import { Stage, Layer, Rect, Line, Transformer, Circle, Arrow, Text, Image } from 'react-konva';
+import Konva from 'konva';
+import useImage from 'use-image';
+import { useSnackbar } from 'notistack';
+import { v4 as uuidv4 } from 'uuid';
+import { useDesigns } from '../hooks/useDesigns';
+import { getTextureById } from '../services/textureService';
+import { getComponentById } from '../services/componentService';
 
+// New UI Components
+import Toolbar from '../components/design/toolbar/Toolbar';
+import PropertiesPanel from '../components/design/properties/PropertiesPanel';
+import LayerManager from '../components/design/layers/LayerManager';
+import type { Design as DesignType, Layer as LayerType, CanvasObject } from '../types';
 
-// Garment Templates
-import ShirtTemplate from '../components/garment-templates/ShirtTemplate';
-import HoodieTemplate from '../components/garment-templates/HoodieTemplate';
-import PantsTemplate from '../components/garment-templates/PantsTemplate';
-import FormatColorFillIcon from '@mui/icons-material/FormatColorFill';
-import FabricSimulator from '../components/FabricSimulator';
-import GradientPicker from '../components/GradientPicker';
-import StitchingPanel from '../components/StitchingPanel';
-import GarmentOptionsPanel from '../components/GarmentOptionsPanel';
-import ColorTargetingPanel from '../components/ColorTargetingPanel';
-import TransformableObject from '../components/TransformableObject';
+const BackgroundImage = ({ imageUrl }) => {
+    const [image] = useImage(imageUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=2070&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D');
+    return <Image image={image} x={0} y={0} width={window.innerWidth} height={window.innerHeight - 64} />;
+};
 
-const drawerWidth = 240;
+const Shape = ({ shape, ...props }) => {
+    const texture = shape.texture ? getTextureById(shape.texture) : null;
+    const [image] = useImage(texture?.image || '');
 
-const garments = ['Shirt', 'Hoodie', 'Pants'];
-const brushes = ['Pen', 'Marker', 'Spray', 'Eraser'];
-const blendModes = ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
+    const shapeProps = {
+        ...props,
+        fillPatternImage: image,
+        fillPatternRepeat: 'repeat',
+    };
 
+    if (shape.tool === 'rect') {
+        return <Rect {...shapeProps} />;
+    } else if (shape.tool === 'circle') {
+        const radius = Math.sqrt(Math.pow(shape.width, 2) + Math.pow(shape.height, 2));
+        return <Circle {...shapeProps} radius={radius} />;
+    } else if (shape.tool === 'arrow') {
+        return <Arrow {...shapeProps} points={[shape.x, shape.y, shape.x + shape.width, shape.y + shape.height]} />;
+    }
 
-const mockCollaborators = [
-    {uid: "1", displayName: "Guest User", photoURL: "https://i.pravatar.cc/150?u=a042581f4e29026704d"},
-    {uid: "2", displayName: "John Doe", photoURL: "https://i.pravatar.cc/150?u=a042581f4e29026704e"},
-    {uid: "3", displayName: "Jane Doe", photoURL: "https://i.pravatar.cc/150?u=a042581f4e29026704f"},
-]
-
-interface Point {
-    x: number;
-    y: number;
+    return null;
 }
 
-interface Stroke {
-    id: string;
-    points: Point[];
-    brushType: string;
-    brushColor: string;
-    brushSize: number;
-    brushOpacity: number;
+const Stitch = ({ points, stroke, strokeWidth, style }) => {
+    let dash: number[] = [];
+    if (style === 'double') {
+        dash = [10, 5];
+    } else if (style === 'zigzag') {
+        // For simplicity, we'll use a dash for zig-zag for now.
+        // A true zig-zag would require a custom shape or line drawing logic.
+        dash = [5, 5];
+    }
+
+    return <Line points={points} stroke={stroke} strokeWidth={strokeWidth} dash={dash} lineCap="round" />;
+};
+
+const Component = ({ component, ...props }) => {
+    const componentMeta = getComponentById(component.componentId);
+    const [image] = useImage(componentMeta?.image || '');
+    return <Image image={image} {...props} />;
+
 }
-
-interface Layer {
-    id: number;
-    name: string;
-    canvasRef: React.RefObject<HTMLCanvasElement>;
-    isHidden: boolean;
-    blendMode: string;
-    strokes: Stroke[];
-    strokeHistory: Stroke[][]; 
-    currentHistoryIndex: number;
-}
-
-export interface ImageObject {
-    id: string;
-    type: 'image';
-    content: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    rotation: number;
-}
-
-export interface TextObject {
-    id: string;
-    type: 'text';
-    text: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    rotation: number;
-    fontSize: number;
-    fontFamily: string;
-    color: string;
-    fontWeight: string;
-}
-
-
-export type DesignObject = ImageObject | TextObject;
-
 
 function Design() {
   const { id } = useParams();
-  const [selectedGarment, setSelectedGarment] = useState('Shirt');
-  const [fabricTexture, setFabricTexture] = useState<string | null>(null);
-  const [selectedStitch, setSelectedStitch] = useState('single');
-  // Shirt State
-  const [collarType, setCollarType] = useState('crew');
-  const [shirtFit, setShirtFit] = useState('regular');
-  // Hoodie State
-  const [hoodieFit, setHoodieFit] = useState('regular');
-  const [hoodStyle, setHoodStyle] = useState('standard');
-  const [pocketStyle, setPocketStyle] = useState('kangaroo');
-  // Pants State
-  const [pantsFit, setPantsFit] = useState('regular');
-  const [pantsStyle, setPantsStyle] = useState('straight');
-  // Color State
-  const [garmentColors, setGarmentColors] = useState<{ [key: string]: string }>({});
-  // Object State
-  const [designObjects, setDesignObjects] = useState<DesignObject[]>([]);
+  const stageRef = useRef<Konva.Stage>(null);
+  const transformerRef = useRef<Konva.Transformer>(null);
+  const { enqueueSnackbar } = useSnackbar();
+  const { designs, saveDesign, updateDesign } = useDesigns();
+  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
 
+  // Tool and object states
+  const [activeTool, setActiveTool] = useState('select');
+  const [activeTexture, setActiveTexture] = useState<string | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
-  const [brushColor, setBrushColor] = useState('#000000');
-  const [brushSize, setBrushSize] = useState(5);
-  const [brushOpacity, setBrushOpacity] = useState(1);
-  const [brushType, setBrushType] = useState('Pen');
-  const [colorPickerAnchor, setColorPickerAnchor] = useState<null | HTMLElement>(null);
-  const [layers, setLayers] = useState<Layer[]>([{id: 1, name: "Layer 1", canvasRef: useRef<HTMLCanvasElement>(null), isHidden: false, blendMode: 'source-over', strokes: [], strokeHistory: [[]], currentHistoryIndex: 0}]);
-  const [activeLayerId, setActiveLayerId] = useState(1);
-  const currentStrokeRef = useRef<Stroke | null>(null);
+  const [layers, setLayers] = useState<LayerType[]>([]);
+  const [activeComponent, setActiveComponent] = useState<string | null>(null);
+  const [backgroundImage, setBackgroundImage] = useState<string | null>(null);
+  const [brushColor, setBrushColor] = useState('#df4b26');
+  const [brushSize, setBrushSize] = useState(10);
+  const [opacity, setOpacity] = useState(1);
+  const [stitchStyle, setStitchStyle] = useState('single');
+  const [stitchColor, setStitchColor] = useState('#000000');
+  const [stitchWidth, setStitchWidth] = useState(2);
 
-  // Zoom and Pan State
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [isPannable, setIsPannable] = useState(false);
-  const [isPanning, setIsPanning] = useState(false);
-  const panStartRef = useRef({ x: 0, y: 0 });
-
-  const garmentTemplates: { [key: string]: JSX.Element } = {
-    'Shirt': <ShirtTemplate fabricTexture={fabricTexture} stitchType={selectedStitch} collarType={collarType} shirtFit={shirtFit} colors={garmentColors} />,
-    'Hoodie': <HoodieTemplate fabricTexture={fabricTexture} stitchType={selectedStitch} hoodieFit={hoodieFit} hoodStyle={hoodStyle} pocketStyle={pocketStyle} colors={garmentColors} />,
-    'Pants': <PantsTemplate fabricTexture={fabricTexture} stitchType={selectedStitch} pantsFit={pantsFit} pantsStyle={pantsStyle} colors={garmentColors} />,
-  };
-
-  const redrawCanvas = useCallback((layer: Layer) => {
-    const canvas = layer.canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    layer.strokes.forEach(stroke => {
-        ctx.globalCompositeOperation = stroke.brushType === 'Eraser' ? 'destination-out' : layer.blendMode as GlobalCompositeOperation;
-
-        if (stroke.brushType === 'Spray') {
-            ctx.fillStyle = stroke.brushColor;
-            stroke.points.forEach(point => {
-                for (let i = 0; i < 30; i++) {
-                    const angle = Math.random() * 2 * Math.PI;
-                    const radius = Math.random() * stroke.brushSize;
-                    const x = point.x + radius * Math.cos(angle);
-                    const y = point.y + radius * Math.sin(angle);
-                    ctx.globalAlpha = stroke.brushOpacity * Math.random();
-                    ctx.beginPath();
-                    ctx.arc(x, y, Math.random() * 2, 0, 2 * Math.PI);
-                    ctx.fill();
-                }
-            });
-        } else {
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.strokeStyle = stroke.brushColor;
-            ctx.lineWidth = stroke.brushSize;
-            ctx.globalAlpha = stroke.brushType === 'Marker' ? 0.5 * stroke.brushOpacity : stroke.brushOpacity;
-
-            ctx.beginPath();
-            if (stroke.points.length === 0) return;
-            ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-            stroke.points.forEach(point => {
-                ctx.lineTo(point.x, point.y);
-            });
-            ctx.stroke();
-        }
-    });
-    
-    // Reset to default blend mode for the main canvas
-    ctx.globalCompositeOperation = 'source-over';
-  }, []);
+  // History for undo/redo
+  const [history, setHistory] = useState<any[]>([]);
+  const [historyStep, setHistoryStep] = useState(0);
 
   useEffect(() => {
-    layers.forEach(redrawCanvas);
-  }, [layers, redrawCanvas]);
+    // Initialize history with the initial state
+    setHistory([[]]);
+  }, [])
+  
+  const [selectedLayers, setSelectedLayers] = useState<LayerType[]>([]);
 
-  const updateLayer = (layerId: number, update: Partial<Layer>) => {
-      setLayers(prevLayers => prevLayers.map(l => l.id === layerId ? {...l, ...update} : l));
-  }
+  useEffect(() => {
+    enqueueSnackbar('Welcome to the design tool! Unleash your creativity.', { variant: 'success' });
+  }, [enqueueSnackbar]);
 
-
-  const handleUndo = () => {
-    const activeLayer = layers.find(l => l.id === activeLayerId);
-    if (activeLayer && activeLayer.currentHistoryIndex > 0) {
-        const newIndex = activeLayer.currentHistoryIndex - 1;
-        const strokes = activeLayer.strokeHistory[newIndex];
-        updateLayer(activeLayerId, { strokes, currentHistoryIndex: newIndex });
-    }
-  }
-
-  const handleRedo = () => {
-      const activeLayer = layers.find(l => l.id === activeLayerId);
-      if (activeLayer && activeLayer.currentHistoryIndex < activeLayer.strokeHistory.length - 1) {
-          const newIndex = activeLayer.currentHistoryIndex + 1;
-          const strokes = activeLayer.strokeHistory[newIndex];
-          updateLayer(activeLayerId, { strokes, currentHistoryIndex: newIndex });
+  // Change cursor based on active tool
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (stage) {
+      if (activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'rect' || activeTool === 'circle' || activeTool === 'arrow' || activeTool === 'text' || activeTool === 'brush' || activeTool === 'stitch' || activeTool === 'component') {
+        stage.container().style.cursor = 'crosshair';
+      } else {
+        stage.container().style.cursor = 'default';
       }
-  }
-
-  const getTransformedPoint = (x: number, y: number) => {
-      return {
-          x: (x - pan.x) / zoom,
-          y: (y - pan.y) / zoom,
-      }
-  }
-
-
-  const startDrawing = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if(isPannable) {
-        setIsPanning(true);
-        panStartRef.current = { x: event.clientX, y: event.clientY };
-        return;
     }
-    setIsDrawing(true);
-    const { offsetX, offsetY } = event.nativeEvent;
-    const point = getTransformedPoint(offsetX, offsetY);
-    currentStrokeRef.current = {
-        id: Date.now().toString(),
-        points: [point],
-        brushType,
-        brushColor,
-        brushSize,
-        brushOpacity
-    };
+  }, [activeTool]);
+
+  // Attaches transformer to selected shapes
+  useEffect(() => {
+    if (transformerRef.current) {
+      const selectedNodes = selectedLayers.map(layer => stageRef.current?.findOne(`#${layer.id}`));
+      transformerRef.current.nodes(selectedNodes as Konva.Node[]);
+      transformerRef.current.getLayer()?.batchDraw();
+    }
+  }, [selectedLayers]);
+
+  const handleToolChange = (tool: string) => {
+    setActiveTool(tool);
+    setSelectedLayers([]);
   };
 
-  const draw = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if(isPanning) {
-        const dx = event.clientX - panStartRef.current.x;
-        const dy = event.clientY - panStartRef.current.y;
-        setPan(prevPan => ({ x: prevPan.x + dx, y: prevPan.y + dy }));
-        panStartRef.current = { x: event.clientX, y: event.clientY };
-        return;
-    }
+  const handleShapeSelect = (shape: string) => {
+      setActiveTool(shape);
+  }
 
-    if (!isDrawing || !currentStrokeRef.current) return;
-    const { offsetX, offsetY } = event.nativeEvent;
-    const point = getTransformedPoint(offsetX, offsetY);
-    
-    const activeLayer = layers.find(l => l.id === activeLayerId);
-    if (!activeLayer || !activeLayer.canvasRef.current) return;
+  const handleComponentSelect = (component: string) => {
+    setActiveTool('component');
+    setActiveComponent(component);
+  }
 
-    const ctx = activeLayer.canvasRef.current.getContext('2d');
-    if (!ctx) return;
+  const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    const stage = e.target.getStage();
+    if (!stage) return;
 
-    if (brushType === 'Spray') {
-        for (let i = 0; i < 30; i++) {
-            const angle = Math.random() * 2 * Math.PI;
-            const radius = Math.random() * brushSize;
-            const x = point.x + radius * Math.cos(angle);
-            const y = point.y + radius * Math.sin(angle);
-            ctx.fillStyle = brushColor;
-            ctx.globalAlpha = brushOpacity * Math.random();
-            ctx.beginPath();
-            ctx.arc(x, y, Math.random() * 2, 0, 2 * Math.PI);
-            ctx.fill();
+    const pos = stage.getPointerPosition();
+    if (!pos) return;
+
+    if (activeTool === 'select') {
+        const clickedOnEmpty = e.target === stage;
+        if (clickedOnEmpty) {
+          setSelectedLayers([]);
+          return;
         }
-    } else {
-        currentStrokeRef.current.points.push(point);
-        const tempStrokes = [...activeLayer.strokes, currentStrokeRef.current];
-        redrawCanvas({...activeLayer, strokes: tempStrokes});
+
+        const layerId = e.target.id();
+        const layer = layers.find(l => l.id === layerId);
+        if(layer) {
+            setSelectedLayers([layer]);
+        }
+
+        return;
+    }
+
+    const newObject: CanvasObject = {
+        id: uuidv4(),
+        x: pos.x,
+        y: pos.y,
+    } as CanvasObject;
+
+    if (activeTool === 'pen' || activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'stitch') {
+        setIsDrawing(true);
+        const newLayer: LayerType = {
+            id: newObject.id,
+            name: `${activeTool} Layer`,
+            visible: true,
+            objects: [{...newObject, type: 'line', tool: activeTool, points: [pos.x, pos.y]} as CanvasObject],
+            zIndex: layers.length
+        };
+        setLayers([...layers, newLayer]);
+        return;
+    }
+
+    if (activeTool === 'rect' || activeTool === 'circle' || activeTool === 'arrow') {
+        setIsDrawing(true);
+        const newLayer: LayerType = {
+            id: newObject.id,
+            name: `${activeTool} Layer`,
+            visible: true,
+            objects: [{...newObject, type: 'shape', tool: activeTool, width: 0, height: 0, fill: brushColor, opacity, texture: activeTexture} as CanvasObject],
+            zIndex: layers.length
+        };
+        setLayers([...layers, newLayer]);
+        return;
+    }
+
+    if (activeTool === 'component' && activeComponent) {
+        const newLayer: LayerType = {
+            id: newObject.id,
+            name: `Component Layer`,
+            visible: true,
+            objects: [{...newObject, type: 'component', componentId: activeComponent, width: 50, height: 50} as CanvasObject],
+            zIndex: layers.length
+        };
+        setLayers([...layers, newLayer]);
+        return;
+    }
+
+    if (activeTool === 'text') {
+        const newLayer: LayerType = {
+            id: newObject.id,
+            name: `Text Layer`,
+            visible: true,
+            objects: [{...newObject, type: 'text', text: 'New Text', fontSize: 20, fill: brushColor, opacity} as CanvasObject],
+            zIndex: layers.length
+        };
+        setLayers([...layers, newLayer]);
     }
   };
 
-  const stopDrawing = () => {
-    if(isPanning) {
-        setIsPanning(false);
-        return;
-    }
-    setIsDrawing(false);
-    if (!currentStrokeRef.current) return;
-    
-    const activeLayer = layers.find(l => l.id === activeLayerId);
-    if(activeLayer) {
-        const newStrokes = [...activeLayer.strokes, currentStrokeRef.current];
-        const newHistory = activeLayer.strokeHistory.slice(0, activeLayer.currentHistoryIndex + 1);
-        newHistory.push(newStrokes);
+  const handleMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    const stage = e.target.getStage();
+    if (!stage || !isDrawing) return;
+    const pos = stage.getPointerPosition();
+    if(!pos) return;
 
-        updateLayer(activeLayerId, { 
-            strokes: newStrokes,
-            strokeHistory: newHistory,
-            currentHistoryIndex: newHistory.length - 1
+    const updatedLayers = [...layers];
+    const lastLayer = updatedLayers[updatedLayers.length - 1];
+    const lastObject = lastLayer.objects[lastLayer.objects.length - 1];
+
+    if (lastObject.type === 'line') {
+        lastObject.points = lastObject.points.concat([pos.x, pos.y]);
+    } else if (lastObject.type === 'shape') {
+        lastObject.width = pos.x - lastObject.x;
+        lastObject.height = pos.y - lastObject.y;
+    }
+    
+    setLayers(updatedLayers);
+  };
+
+  const handleMouseUp = () => {
+    setIsDrawing(false);
+    
+    const newHistory = history.slice(0, historyStep + 1);
+    setHistory([...newHistory, layers]);
+    setHistoryStep(newHistory.length);
+  };
+  
+  const handleTextDblClick = (e: Konva.KonvaEventObject<MouseEvent>, layerId: string) => {
+    const textNode = e.target;
+    const textPosition = textNode.getAbsolutePosition();
+    const stageBox = stageRef.current?.container().getBoundingClientRect();
+
+    const areaPosition = {
+        x: (stageBox?.left ?? 0) + textPosition.x,
+        y: (stageBox?.top ?? 0) + textPosition.y,
+    };
+
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(textarea);
+    const layer = layers.find(l => l.id === layerId);
+    const textObject = layer?.objects.find(o => o.type === 'text');
+
+    if(textObject && textObject.type === 'text'){
+        textarea.value = textObject.text;
+        textarea.style.position = 'absolute';
+        textarea.style.top = areaPosition.y + 'px';
+        textarea.style.left = areaPosition.x + 'px';
+        textarea.style.width = textNode.width() + 'px';
+
+        textarea.focus();
+
+        textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const newLayers = layers.map(l => {
+                    if (l.id === layerId) {
+                        return {
+                            ...l,
+                            objects: l.objects.map(o => o.id === textObject.id ? { ...o, text: textarea.value } : o)
+                        }
+                    }
+                    return l;
+                });
+                setLayers(newLayers);
+                document.body.removeChild(textarea);
+            }
         });
     }
-
-    currentStrokeRef.current = null;
+    
   };
 
-  const handleGarmentChange = (garment: string) => {
-    setSelectedGarment(garment);
-  }
-
-  const handleAddLayer = () => {
-      const newLayer: Layer = {
-          id: Date.now(), 
-          name: `Layer ${layers.length + 1}`,
-          canvasRef: React.createRef<HTMLCanvasElement>(),
-          isHidden: false,
-          blendMode: 'source-over',
-          strokes: [],
-          strokeHistory: [[]],
-          currentHistoryIndex: 0,
-      }
-      setLayers([...layers, newLayer]);
-      setActiveLayerId(newLayer.id)
-  }
-
-  const handleDeleteLayer = (id: number) => {
-    setLayers(layers.filter(l => l.id !== id));
-    if(activeLayerId === id) {
-        setActiveLayerId(layers[0]?.id || 0);
+  const handleUndo = () => {
+    if (historyStep > 0) {
+      const newStep = historyStep - 1;
+      setHistoryStep(newStep);
+      setLayers(history[newStep]);
     }
-  }
-
-  const handleColorChange = (part: string, color: string) => {
-      setGarmentColors(prev => ({...prev, [part]: color}));
-  }
-
-  const handleAddImage = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-          const newObject: ImageObject = {
-              id: Date.now().toString(),
-              type: 'image',
-              content: e.target?.result as string,
-              x: 100,
-              y: 100,
-              width: 200,
-              height: 200,
-              rotation: 0
-          }
-          setDesignObjects(prev => [...prev, newObject]);
-      }
-      reader.readAsDataURL(file);
-  }
-
-  const handleAddText = () => {
-      const newObject: TextObject = {
-          id: Date.now().toString(),
-          type: 'text',
-          text: "Hello World",
-          x: 100,
-          y: 100,
-          width: 200,
-          height: 100,
-          rotation: 0,
-          fontSize: 48,
-          fontFamily: "Arial",
-          color: "#000000",
-          fontWeight: "normal",
-      }
-      setDesignObjects(prev => [...prev, newObject]);
-  }
-
-  const handleObjectTransform = (id: string, transform: Partial<DesignObject>) => {
-      setDesignObjects(prev => prev.map(obj => obj.id === id ? {...obj, ...transform} : obj));
-  }
-
-  const handleExport = () => {
-    const data = { 
-        layers: layers.map(l => ({...l, canvasRef: null, strokeHistory: []})), 
-        selectedStitch, 
-        collarType, 
-        shirtFit, 
-        hoodieFit, 
-        hoodStyle, 
-        pocketStyle,
-        pantsFit,
-        pantsStyle,
-        garmentColors,
-        designObjects
-    }; 
-    const json = JSON.stringify(data, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.download = 'design.json';
-    link.href = url;
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
-  const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
+  const handleRedo = () => {
+    if (historyStep < history.length - 1) {
+      const newStep = historyStep + 1;
+      setHistoryStep(newStep);
+      setLayers(history[newStep]);
+    }
+  };
 
-      const reader = new FileReader();
-      reader.onload = (e) => {
-          try {
-            const result = e.target?.result as string;
-            const data = JSON.parse(result);
-            if (data.layers) {
-                const newLayers = data.layers.map((l: any) => ({...l, canvasRef: React.createRef<HTMLCanvasElement>(), strokeHistory: [l.strokes || []], currentHistoryIndex: 0 }))
-                setLayers(newLayers);
+  const handleSave = async () => {
+    if (!stageRef.current) return;
+    const designName = prompt('Enter a name for your design:');
+    if (!designName) return;
+
+    const designData = {
+        name: designName,
+        layers: history[historyStep]
+    };
+
+    if (id) {
+        await updateDesign(id, designData);
+        enqueueSnackbar('Design updated successfully!', { variant: 'success' });
+    } else {
+        await saveDesign(designData);
+        enqueueSnackbar('Design saved successfully!', { variant: 'success' });
+    }
+  };
+
+  const handleDesignsClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    setAnchorEl(event.currentTarget);
+  };
+
+  const handleDesignsClose = () => {
+    setAnchorEl(null);
+  };
+
+  const handleLoadDesign = (design: DesignType) => {
+    setLayers(design.layers || []);
+    const newHistory = [design.layers || []];
+    setHistory(newHistory);
+    setHistoryStep(0);
+    
+    setBackgroundImage(design.backgroundImage || null);
+    handleDesignsClose();
+  };
+
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        const newLayer: LayerType = {
+            id: uuidv4(),
+            name: `Image Layer`,
+            visible: true,
+            objects: [{
+                id: uuidv4(), 
+                type: 'image', 
+                src: reader.result as string, 
+                x: 50, 
+                y: 50, 
+                width: 200, 
+                height: 200
+            } as CanvasObject],
+            zIndex: layers.length
+        };
+        setLayers([...layers, newLayer]);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleBackgroundImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setBackgroundImage(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleTextureChange = (textureId: string | null) => {
+      setActiveTexture(textureId);
+  };
+  
+  const handleAddLayer = () => {
+    // For simplicity, we'll add a new rectangle layer.
+    const newLayer: LayerType = {
+        id: uuidv4(),
+        name: `Rectangle Layer`,
+        visible: true,
+        objects: [{
+            id: uuidv4(),
+            type: 'shape',
+            tool: 'rect',
+            x: 50,
+            y: 50,
+            width: 100,
+            height: 100,
+            fill: brushColor,
+            opacity: opacity,
+            texture: activeTexture,
+        } as CanvasObject],
+        zIndex: layers.length
+    };
+    setLayers([...layers, newLayer]);
+  };
+
+  const handleDeleteLayer = (layerId: string) => {
+    setLayers(layers.filter((layer) => layer.id !== layerId));
+  };
+
+  const handleToggleLayerVisibility = (layerId: string) => {
+    setLayers(layers.map(layer => layer.id === layerId ? { ...layer, visible: !layer.visible } : layer));
+  };
+
+  const moveItem = (array: LayerType[], fromIndex: number, toIndex: number) => {
+    const newArray = [...array];
+    const [item] = newArray.splice(fromIndex, 1);
+    newArray.splice(toIndex, 0, item);
+    return newArray.map((layer, index) => ({ ...layer, zIndex: index }));
+  };
+
+  const handleMoveLayerUp = (layerId: string) => {
+    const fromIndex = layers.findIndex(layer => layer.id === layerId);
+    if (fromIndex > 0) {
+        const toIndex = fromIndex - 1;
+        setLayers(moveItem(layers, fromIndex, toIndex));
+    }
+  };
+
+  const handleMoveLayerDown = (layerId: string) => {
+    const fromIndex = layers.findIndex(layer => layer.id === layerId);
+    if (fromIndex < layers.length - 1) {
+        const toIndex = fromIndex + 1;
+        setLayers(moveItem(layers, fromIndex, toIndex));
+    }
+  };
+
+  const handleUpdateLayer = (layerId: string, properties: Partial<CanvasObject>) => {
+    const newLayers = layers.map(l => {
+        if (l.id === layerId) {
+            return {
+                ...l,
+                objects: l.objects.map(o => ({ ...o, ...properties }))
             }
-            if(data.selectedStitch) setSelectedStitch(data.selectedStitch);
-            if(data.collarType) setCollarType(data.collarType);
-            if(data.shirtFit) setShirtFit(data.shirtFit);
-            if(data.hoodieFit) setHoodieFit(data.hoodieFit);
-            if(data.hoodStyle) setHoodStyle(data.hoodStyle);
-            if(data.pocketStyle) setPocketStyle(data.pocketStyle);
-            if(data.pantsFit) setPantsFit(data.pantsFit);
-            if(data.pantsStyle) setPantsStyle(data.pantsStyle);
-            if(data.garmentColors) setGarmentColors(data.garmentColors);
-            if(data.designObjects) setDesignObjects(data.designObjects);
-
-          } catch (error) {
-              console.error("Error parsing JSON file:", error);
-          }
-      }
-      reader.readAsText(file);
+        }
+        return l;
+    });
+    setLayers(newLayers);
   }
+
+  const canUndo = historyStep > 0;
+  const canRedo = historyStep < history.length - 1;
+
+  const currentLayers = history[historyStep] || [];
 
   return (
-    <Box sx={{ display: 'flex' }}>
+    <Box sx={{ display: 'flex', height: '100vh' }}>
       <CssBaseline />
       <AppBar position="fixed" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
-        <Toolbar>
+        <MuiToolbar>
             <Typography variant="h6" noWrap component="div">
-                Clothing Design App
+                Clothing Design App v2.0
             </Typography>
             <Box sx={{ flexGrow: 1 }} />
-            <AvatarGroup max={4} sx={{mr: 2}}>
-                {mockCollaborators.map(c => <Avatar key={c.uid} alt={c.displayName} src={c.photoURL} />)}
-            </AvatarGroup>
             <Button color="inherit" component={Link} to="/">Home</Button>
-            <Button color="inherit" component={Link} to="/profile">Profile</Button>
-            <Button color="inherit" onClick={handleExport}>Export</Button>
+            <Button color="inherit" onClick={handleSave}>Save</Button>
+            <Button color="inherit" onClick={handleDesignsClick}>Designs</Button>
             <Button component="label" color="inherit">
-                Import
-                <input type="file" accept=".json" hidden onChange={handleImport} />
+                Upload
+                <input type="file" accept="image/*" hidden onChange={handleImageUpload} />
             </Button>
-        </Toolbar>
-      </AppBar>
-      <Drawer
-        variant="permanent"
-        sx={{
-          width: drawerWidth,
-          flexShrink: 0,
-          [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: 'border-box' },
-        }}
-      >
-        <Toolbar />
-        <Box sx={{ overflow: 'auto' }}>
-          <List>
-            <ListItemText primary="Garments" sx={{ px: 2, pt: 1 }} />
-            {garments.map((text) => (
-              <ListItem key={text} disablePadding>
-                <ListItemButton onClick={() => handleGarmentChange(text)} selected={selectedGarment === text}>
-                  <ListItemText primary={text} />
-                </ListItemButton>
-              </ListItem>
-            ))}
-          </List>
-          <Divider />
-           <Box sx={{p: 2}}>
-             <FabricSimulator onSelectFabric={setFabricTexture} />
-           </Box>
-          <Divider />
-           <StitchingPanel selectedStitch={selectedStitch} onSelectStitch={setSelectedStitch} />
-           <Divider />
-            <ColorTargetingPanel garmentType={selectedGarment} colors={garmentColors} onColorChange={handleColorChange} />
-           <Divider />
-            {selectedGarment === 'Shirt' && 
-                <GarmentOptionsPanel 
-                    options={[{
-                        label: 'Collar',
-                        value: collarType,
-                        onChange: setCollarType,
-                        items: ['crew', 'v-neck', 'polo']
-                    },
-                    {
-                        label: 'Fit',
-                        value: shirtFit,
-                        onChange: setShirtFit,
-                        items: ['slim', 'regular', 'oversized']
-                    }]}
-                />}
-            {selectedGarment === 'Hoodie' && 
-                <GarmentOptionsPanel 
-                    options={[{
-                        label: 'Fit',
-                        value: hoodieFit,
-                        onChange: setHoodieFit,
-                        items: ['slim', 'regular', 'oversized']
-                    },
-                    {
-                        label: 'Hood',
-                        value: hoodStyle,
-                        onChange: setHoodStyle,
-                        items: ['standard', 'oversized']
-                    },
-                    {
-                        label: 'Pocket',
-                        value: pocketStyle,
-                        onChange: setPocketStyle,
-                        items: ['kangaroo', 'none']
-                    }]}
-                />}
-            {selectedGarment === 'Pants' && 
-                <GarmentOptionsPanel 
-                    options={[{
-                        label: 'Fit',
-                        value: pantsFit,
-                        onChange: setPantsFit,
-                        items: ['slim', 'regular', 'bootcut']
-                    },
-                    {
-                        label: 'Style',
-                        value: pantsStyle,
-                        onChange: setPantsStyle,
-                        items: ['straight', 'cuffed']
-                    }]}
-                />}
-          <Divider />
-          <List>
-             <ListItem sx={{ justifyContent: 'space-between'}}>
-                <ListItemText primary="Layers" />
-                <IconButton onClick={handleAddLayer} size="small">
-                    <AddIcon />
-                </IconButton>
-            </ListItem>
-            {layers.map(layer => (
-                <ListItem key={layer.id} disablePadding secondaryAction={
-                    <IconButton edge="end" aria-label="delete" onClick={() => handleDeleteLayer(layer.id)}>
-                        <DeleteIcon />
-                    </IconButton>
-                }>
-                    <ListItemButton selected={activeLayerId === layer.id} onClick={() => setActiveLayerId(layer.id)}>
-                         <FormControl fullWidth sx={{mr: 2}}>
-                            <InputLabel>Blend</InputLabel>
-                            <Select value={layer.blendMode} label="Blend" onChange={(e) => updateLayer(layer.id, { blendMode: e.target.value}) } onClick={(e) => e.stopPropagation()}>
-                                {blendModes.map(b => <MenuItem key={b} value={b}>{b}</MenuItem>)}
-                            </Select>
-                        </FormControl>
-                        <ListItemText primary={layer.name} />
-                    </ListItemButton>
-                </ListItem>
-            ))}
-          </List>
-        </Box>
-      </Drawer>
-      <Box component="main" sx={{ flexGrow: 1, p: 3, position: 'relative' }}>
-        <Toolbar />
-        <Typography variant="h4" gutterBottom>Design: {id}</Typography>
-
-        <Box sx={{ position: 'absolute', top: 100, right: 20, display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'center', width: 200}}>
-            <Button component="label" variant="contained">
-                Add Image
-                <input type="file" accept="image/*" hidden onChange={handleAddImage} />
+            <Button component="label" color="inherit">
+                Background
+                <input type="file" accept="image/*" hidden onChange={handleBackgroundImageUpload} />
             </Button>
-             <Button onClick={handleAddText} variant="contained">Add Text</Button>
-          <Box sx={{display: 'flex', justifyContent: 'space-around', width: '100%', mt: 2}}>
-            <IconButton onClick={handleUndo}><UndoIcon/></IconButton>
-            <IconButton onClick={handleRedo}><RedoIcon/></IconButton>
-          </Box>
-          <Box sx={{display: 'flex', justifyContent: 'space-around', width: '100%', mt: 2}}>
-            <IconButton onClick={() => setZoom(z => z + 0.1)}><ZoomInIcon/></IconButton>
-            <IconButton onClick={() => setZoom(z => z - 0.1)}><ZoomOutIcon/></IconButton>
-            <IconButton onClick={() => setIsPannable(!isPannable)} color={isPannable ? "primary" : "default"}><PanToolIcon/></IconButton>
-            </Box>
-          <FormControl fullWidth>
-            <InputLabel>Brush</InputLabel>
-            <Select value={brushType} label="Brush" onChange={(e) => setBrushType(e.target.value)}>
-              {brushes.map(b => <MenuItem key={b} value={b}>{b}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <IconButton onClick={(e) => setColorPickerAnchor(e.currentTarget)}>
-            <FormatColorFillIcon />
-          </IconButton>
-          <Popover
-            open={Boolean(colorPickerAnchor)}
-            anchorEl={colorPickerAnchor}
-            onClose={() => setColorPickerAnchor(null)}
-            anchorOrigin={{
-              vertical: 'bottom',
-              horizontal: 'center',
-            }}
-            transformOrigin={{
-              vertical: 'top',
-              horizontal: 'center',
-            }}
-          >
-            <GradientPicker color={brushColor} onChange={(color) => setBrushColor(color.hex)} />
-          </Popover>
-          <Typography gutterBottom>Brush Size</Typography>
-          <Slider value={brushSize} onChange={(e, newValue) => setBrushSize(newValue as number)} min={1} max={50} aria-labelledby="continuous-slider" />
-          <Typography gutterBottom>Opacity</Typography>
-          <Slider value={brushOpacity} onChange={(e, newValue) => setBrushOpacity(newValue as number)} min={0} max={1} step={0.1} aria-labelledby="continuous-slider" />
-        </Box>
-
-        <Box sx={{position: 'relative', width: 800, height: 600, border: '1px solid #ccc', overflow: 'hidden'}}>
-            <Box sx={{position: 'relative', transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`, transformOrigin: '0 0'}}>
-                <Box sx={{position: 'absolute', top: 0, left: 0, zIndex: 0, width: '100%', height: '100%'}}>
-                    {garmentTemplates[selectedGarment]}
-                </Box>
-                {layers.map((layer, index) => (
-                    <canvas
-                    key={layer.id}
-                    ref={layer.canvasRef}
-                    width={800}
-                    height={600}
-                    style={{ 
-                        position: 'absolute', 
-                        top: 0, 
-                        left: 0, 
-                        zIndex: index + 1,
-                        opacity: layer.isHidden ? 0 : 1, 
-                        pointerEvents: (activeLayerId === layer.id || isPannable) ? 'auto' : 'none',
-                    }}
-                    onMouseDown={startDrawing}
-                    onMouseMove={draw}
-                    onMouseUp={stopDrawing}
-                    onMouseLeave={stopDrawing}
-                    />
+            <Menu
+                anchorEl={anchorEl}
+                open={Boolean(anchorEl)}
+                onClose={handleDesignsClose}
+            >
+                {designs.map((design) => (
+                    <MenuItem key={design.id} onClick={() => handleLoadDesign(design)}>
+                        {design.name}
+                    </MenuItem>
                 ))}
-                <Box sx={{position: 'absolute', top: 0, left: 0, zIndex: 10, width: '100%', height: '100%'}}>
-                    {designObjects.map(obj => (
-                        <TransformableObject 
-                            key={obj.id} 
-                            obj={obj}
-                            onTransform={(transform) => handleObjectTransform(obj.id, transform)}
-                            zoom={zoom}
-                            pan={pan}
-                            >
-                            {obj.type === 'image' ? 
-                                <img src={obj.content} alt="design object" style={{width: '100%', height: '100%'}} draggable="false" /> : 
-                                <div style={{
-                                    width: '100%', 
-                                    height: '100%', 
-                                    fontSize: obj.fontSize, 
-                                    fontFamily: obj.fontFamily, 
-                                    color: obj.color, 
-                                    fontWeight: obj.fontWeight,
-                                    whiteSpace: 'pre-wrap',
-                                }}>{obj.text}</div>
+            </Menu>
+        </MuiToolbar>
+      </AppBar>
+      
+      {/* Main Content */}
+      <Box component="main" sx={{ flexGrow: 1, position: 'relative', mt: '64px' }}>
+        <Toolbar 
+          activeTool={activeTool} 
+          onToolChange={handleToolChange} 
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onShapeSelect={handleShapeSelect}
+          onComponentSelect={handleComponentSelect}
+        />
+
+        {/* The New Konva Canvas */}
+        <Box sx={{ width: '100%', height: '100%', backgroundColor: 'grey.200' }}>
+            <Stage 
+                width={window.innerWidth} 
+                height={window.innerHeight - 64}
+                onMouseDown={handleMouseDown}
+                onMousemove={handleMouseMove}
+                onMouseup={handleMouseUp}
+                ref={stageRef}
+            >
+                <Layer>
+                    <BackgroundImage imageUrl={backgroundImage} />
+
+                    {currentLayers.map(layer => (
+                        layer.visible && layer.objects.map(object => {
+                            if (object.type === 'shape') {
+                                return <Shape key={object.id} id={layer.id} shape={object} {...object} draggable />;
+                            } else if (object.type === 'text') {
+                                return <Text key={object.id} id={layer.id} {...object} draggable onDblClick={(e) => handleTextDblClick(e, layer.id)} />;
+                            } else if (object.type === 'image') {
+                                const [img] = useImage(object.src);
+                                return <Image key={object.id} id={layer.id} image={img} {...object} draggable />;
+                            } else if (object.type === 'stitch') {
+                                return <Stitch key={object.id} id={layer.id} {...object} />;
+                            } else if (object.type === 'component') {
+                                return <Component key={object.id} id={layer.id} component={object} {...object} draggable />;
+                            } else if (object.type === 'line') {
+                                return (
+                                    <Line
+                                        key={object.id}
+                                        id={layer.id}
+                                        points={object.points}
+                                        stroke={object.color}
+                                        strokeWidth={object.size || (object.tool === 'brush' ? 10 : object.tool === 'pen' ? 2 : 20)}
+                                        opacity={object.opacity}
+                                        tension={0.5}
+                                        lineCap="round"
+                                        globalCompositeOperation={
+                                            object.tool === 'eraser' ? 'destination-out' : 'source-over'
+                                        }
+                                        draggable
+                                    />
+                                );
                             }
-                        </TransformableObject>
+                            return null;
+                        })
                     ))}
-                </Box>
-            </Box>
+                    <Transformer ref={transformerRef} />
+                </Layer>
+            </Stage>
         </Box>
+
+        <PropertiesPanel
+          selectedLayers={selectedLayers}
+          onUpdateLayer={handleUpdateLayer} 
+          onColorChange={setBrushColor}
+          brushColor={brushColor} 
+          brushSize={brushSize} 
+          onBrushSizeChange={setBrushSize} 
+          opacity={opacity} 
+          onOpacityChange={setOpacity} 
+          onTextureChange={handleTextureChange}
+          activeTexture={activeTexture}
+          activeTool={activeTool}
+          stitchStyle={stitchStyle}
+          onStitchStyleChange={setStitchStyle}
+          stitchColor={stitchColor}
+          onStitchColorChange={setStitchColor}
+          stitchWidth={stitchWidth}
+          onStitchWidthChange={setStitchWidth}
+        />
+        <LayerManager
+          layers={currentLayers}
+          onAddLayer={handleAddLayer}
+          onDeleteLayer={handleDeleteLayer}
+          onToggleLayerVisibility={handleToggleLayerVisibility}
+          onMoveLayerUp={handleMoveLayerUp}
+          onMoveLayerDown={handleMoveLayerDown}
+        />
       </Box>
     </Box>
   );

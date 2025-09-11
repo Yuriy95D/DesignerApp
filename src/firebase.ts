@@ -1,18 +1,16 @@
+import { initializeApp } from 'firebase/app';
+import { getFirestore } from 'firebase/firestore';
 
-import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
-
-// TODO: Replace with your actual Firebase project configuration
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  projectId: "predesignsdesignerapp",
+  appId: "1:913860834231:web:bc07be235e61b64f19ae32",
+  storageBucket: "predesignsdesignerapp.firebasestorage.app",
+  apiKey: "AIzaSyDHU3MLkCO2yb1yCCIEM_9zQaqtKQ2bJG0",
+  authDomain: "predesignsdesignerapp.firebaseapp.com",
+  messagingSenderId: "913860834231",
+  measurementId: "G-0Q93YQ76C4"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 

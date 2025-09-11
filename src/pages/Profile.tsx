@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Typography, Button, Grid, Card, CardContent, Avatar, TextField } from "@mui/material";
+import { Box, Typography, Button, Grid, Card, CardContent, Avatar } from "@mui/material";
 import { Link } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -18,7 +18,7 @@ const mockUser = {
 function Profile() {
 
     const [designs, setDesigns] = useState(mockDesigns);
-    const [user, setUser] = useState(mockUser);
+    const [user] = useState(mockUser);
 
     const handleCreateNewDesign = () => {
         const newDesign = { id: uuidv4(), name: 'Untitled Design', lastModified: 'Just now' };
@@ -32,7 +32,7 @@ function Profile() {
             padding: '2rem'
         }}>
             <Grid container spacing={4}>
-                <Grid item xs={12} md={4}>
+                <Grid md={4} xs={12}>
                     <Card sx={{ 
                         backgroundColor: 'rgba(30, 30, 30, 0.8)',
                         borderRadius: '16px',
@@ -47,14 +47,14 @@ function Profile() {
                         </CardContent>
                     </Card>
                 </Grid>
-                <Grid item xs={12} md={8}>
+                <Grid md={8} xs={12}>
                     <Box sx={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3}}>
                         <Typography variant="h3" sx={{color: 'primary.main', textShadow: '0 0 20px rgba(187, 134, 252, 0.5)'}}>My Designs</Typography>
                         <Button variant="contained" onClick={handleCreateNewDesign} component={Link} to={`/design/${uuidv4()}`}>Create New</Button>
                     </Box>
                     <Grid container spacing={3}>
                         {designs.map(design => (
-                            <Grid item xs={12} sm={6} md={4} key={design.id}>
+                            <Grid sm={6} md={4} xs={12} key={design.id}>
                                 <Card sx={{
                                     backgroundColor: 'rgba(30, 30, 30, 0.8)',
                                     borderRadius: '16px',

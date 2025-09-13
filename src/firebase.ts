@@ -2,13 +2,13 @@ import { initializeApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
-  projectId: "predesignsdesignerapp",
-  appId: "1:913860834231:web:bc07be235e61b64f19ae32",
-  storageBucket: "predesignsdesignerapp.firebasestorage.app",
-  apiKey: "AIzaSyDHU3MLkCO2yb1yCCIEM_9zQaqtKQ2bJG0",
-  authDomain: "predesignsdesignerapp.firebaseapp.com",
-  messagingSenderId: "913860834231",
-  measurementId: "G-0Q93YQ76C4"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
 const app = initializeApp(firebaseConfig);

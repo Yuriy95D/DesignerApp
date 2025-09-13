@@ -1,17 +1,7 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { useEffect, useState, ReactNode } from 'react';
 import { auth } from '../firebase';
 import { User, onAuthStateChanged } from 'firebase/auth';
-
-interface AuthContextType {
-  currentUser: User | null;
-  loading: boolean;
-}
-
-const AuthContext = createContext<AuthContextType>({ currentUser: null, loading: true });
-
-export const useAuth = () => {
-  return useContext(AuthContext);
-};
+import { AuthContext } from './AuthContext.ts';
 
 interface AuthProviderProps {
   children: ReactNode;

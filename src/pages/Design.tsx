@@ -2,65 +2,17 @@ import { useState, useRef, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Box, CssBaseline, AppBar, Toolbar as MuiToolbar, Typography, Button, Menu, MenuItem, Grid } from '@mui/material';
 import { Link } from 'react-router-dom';
-import { Stage, Layer, Rect, Line, Transformer, Circle, Arrow, Text, Image } from 'react-konva';
 import Konva from 'konva';
-import useImage from 'use-image';
 import { useSnackbar } from 'notistack';
 import { v4 as uuidv4 } from 'uuid';
 import { useDesigns } from '../hooks/useDesigns';
-import { getTextureById } from '../services/textureService';
-import { getComponentById } from '../services/componentService';
 
 // New UI Components
 import Toolbar from '../components/design/toolbar/Toolbar';
 import RightPanel from '../components/design/RightPanel';
 import SaveDesignDialog from '../components/design/SaveDesignDialog';
+import Canvas from '../components/design/canvas/Canvas';
 import type { Design as DesignType, Layer as LayerType, CanvasObject } from '../types';
-
-const BackgroundImage = ({ imageUrl, width, height }) => {
-    const [image] = useImage(imageUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=2070&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D');
-    return <Image image={image} x={0} y={0} width={width} height={height} />;
-};
-
-const Shape = ({ shape, ...props }) => {
-    const texture = shape.texture ? getTextureById(shape.texture) : null;
-    const [image] = useImage(texture?.image || '');
-
-    const shapeProps = {
-        ...props,
-        fillPatternImage: image,
-        fillPatternRepeat: 'repeat',
-    };
-
-    if (shape.tool === 'rect') {
-        return <Rect {...shapeProps} />;
-    } else if (shape.tool === 'circle') {
-        const radius = Math.sqrt(Math.pow(shape.width, 2) + Math.pow(shape.height, 2));
-        return <Circle {...shapeProps} radius={radius} />;
-    } else if (shape.tool === 'arrow') {
-        return <Arrow {...shapeProps} points={[shape.x, shape.y, shape.x + shape.width, shape.y + shape.height]} />;
-    }
-
-    return null;
-}
-
-const Stitch = ({ points, stroke, strokeWidth, style }) => {
-    let dash: number[] = [];
-    if (style === 'double') {
-        dash = [10, 5];
-    } else if (style === 'zigzag') {
-        dash = [5, 5];
-    }
-
-    return <Line points={points} stroke={stroke} strokeWidth={strokeWidth} dash={dash} lineCap="round" />;
-};
-
-const Component = ({ component, ...props }) => {
-    const componentMeta = getComponentById(component.componentId);
-    const [image] = useImage(componentMeta?.image || '');
-    return <Image image={image} {...props} />;
-
-}
 
 function Design() {
   const { id } = useParams();
@@ -94,7 +46,7 @@ function Design() {
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
 
   // History for undo/redo
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<LayerType[][]>([]);
   const [historyStep, setHistoryStep] = useState(0);
 
   useEffect(() => {
@@ -522,54 +474,18 @@ function Design() {
                 />
             </Grid>
             <Grid item xs={8} ref={canvasContainerRef} sx={{ height: 'calc(100vh - 64px)'}}>
-                <Stage 
-                    width={canvasWidth}
-                    height={canvasHeight}
+                <Canvas 
+                    stageRef={stageRef}
+                    transformerRef={transformerRef}
+                    canvasWidth={canvasWidth}
+                    canvasHeight={canvasHeight}
+                    backgroundImage={backgroundImage}
+                    layers={currentLayers}
                     onMouseDown={handleMouseDown}
-                    onMousemove={handleMouseMove}
-                    onMouseup={handleMouseUp}
-                    ref={stageRef}
-                >
-                    <Layer>
-                        <BackgroundImage imageUrl={backgroundImage} width={canvasWidth} height={canvasHeight} />
-
-                        {currentLayers.map(layer => (
-                            layer.visible && layer.objects.map(object => {
-                                if (object.type === 'shape') {
-                                    return <Shape key={object.id} id={layer.id} shape={object} {...object} draggable />;
-                                } else if (object.type === 'text') {
-                                    return <Text key={object.id} id={layer.id} {...object} draggable onDblClick={(e) => handleTextDblClick(e, layer.id)} />;
-                                } else if (object.type === 'image') {
-                                    const [img] = useImage(object.src);
-                                    return <Image key={object.id} id={layer.id} image={img} {...object} draggable />;
-                                } else if (object.type === 'stitch') {
-                                    return <Stitch key={object.id} id={layer.id} {...object} />;
-                                } else if (object.type === 'component') {
-                                    return <Component key={object.id} id={layer.id} component={object} {...object} draggable />;
-                                } else if (object.type === 'line') {
-                                    return (
-                                        <Line
-                                            key={object.id}
-                                            id={layer.id}
-                                            points={object.points}
-                                            stroke={object.color}
-                                            strokeWidth={object.size || (object.tool === 'brush' ? 10 : object.tool === 'pen' ? 2 : 20)}
-                                            opacity={object.opacity}
-                                            tension={0.5}
-                                            lineCap="round"
-                                            globalCompositeOperation={
-                                                object.tool === 'eraser' ? 'destination-out' : 'source-over'
-                                            }
-                                            draggable
-                                        />
-                                    );
-                                }
-                                return null;
-                            })
-                        ))}
-                        <Transformer ref={transformerRef} />
-                    </Layer>
-                </Stage>
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onTextDblClick={handleTextDblClick}
+                />
             </Grid>
             <Grid item xs={2} sx={{ borderLeft: 1, borderColor: 'divider', height: 'calc(100vh - 64px)', overflowY: 'auto'}}>
                 <RightPanel

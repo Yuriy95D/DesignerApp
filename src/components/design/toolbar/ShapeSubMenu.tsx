@@ -1,4 +1,4 @@
-import { Paper, Menu, MenuItem } from '@mui/material';
+import { Menu, MenuItem } from '@mui/material';
 
 interface ShapeSubMenuProps {
   anchorEl: null | HTMLElement;

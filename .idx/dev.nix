@@ -8,7 +8,15 @@
     pkgs.nodejs_20
   ];
   # Sets environment variables in the workspace
-  env = {};
+  env = {
+    VITE_FIREBASE_API_KEY = "AIzaSyDHU3MLkCO2yb1yCCIEM_9zQaqtKQ2bJG0";
+    VITE_FIREBASE_AUTH_DOMAIN = "predesignsdesignerapp.firebaseapp.com";
+    VITE_FIREBASE_PROJECT_ID = "predesignsdesignerapp";
+    VITE_FIREBASE_STORAGE_BUCKET = "predesignsdesignerapp.firebasestorage.app";
+    VITE_FIREBASE_MESSAGING_SENDER_ID = "913860834231";
+    VITE_FIREBASE_APP_ID = "1:913860834231:web:bc07be235e61b64f19ae32";
+    VITE_FIREBASE_MEASUREMENT_ID = "G-0Q93YQ76C4";
+  };
   idx = {
     # Search for the extensions you want on https://open-vsx.org/ and use "publisher.id"
     extensions = [
